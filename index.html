@@ -29,9 +29,9 @@ input{font:inherit}
 </helmet>
 
 <template id="__bundler_thumbnail"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#1c1b18"></rect><g fill="#f4f3ef"><rect x="30" y="32" width="3" height="36"></rect><rect x="36" y="32" width="6" height="36"></rect><rect x="45" y="32" width="2" height="36"></rect><rect x="50" y="32" width="5" height="36"></rect><rect x="58" y="32" width="2" height="36"></rect><rect x="63" y="32" width="7" height="36"></rect></g></svg></template>
-<div style="max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;background:#f4f3ef">
+<div style="max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;background:{{ appBg }};padding-bottom:calc(60px + env(safe-area-inset-bottom));box-sizing:border-box;transition:background .25s">
 
-  <div style="position:sticky;top:0;z-index:5;background:#f4f3ef;border-bottom:1px solid #e2dfd7">
+  <div style="position:sticky;top:0;z-index:5;background:{{ appBg }};border-bottom:1px solid #e2dfd7;transition:background .25s">
   <header style="padding:14px 16px 6px;display:flex;align-items:center;gap:12px">
     <div style="flex:1;min-width:0">
       <div style="font-weight:600;font-size:17px;letter-spacing:-0.01em">Invoice Scan-Check</div>
@@ -52,12 +52,13 @@ input{font:inherit}
     </sc-for>
   </div>
   </sc-if>
-  <nav style="display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)">
+  </div>
+
+  <nav style="position:fixed;left:0;right:0;bottom:0;z-index:50;max-width:560px;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:#fff;border-top:1px solid #d6d2c8;box-shadow:0 -2px 10px rgba(28,27,24,0.06);padding-bottom:env(safe-area-inset-bottom)">
     <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
-      <button onClick="{{ t.go }}" style="height:50px;border:none;background:none;cursor:pointer;font:{{ t.font }};color:{{ t.color }};border-bottom:3px solid {{ t.bar }};margin-bottom:-1px">{{ t.label }}</button>
+      <button onClick="{{ t.go }}" style="height:56px;border:none;background:none;cursor:pointer;font:{{ t.font }};color:{{ t.color }};border-top:3px solid {{ t.bar }};padding:0 2px;font-size:12px">{{ t.label }}</button>
     </sc-for>
   </nav>
-  </div>
 
   <sc-if value="{{ proofView }}" hint-placeholder-val="{{ false }}">
     <div onClick="{{ closeProof }}" style="position:fixed;inset:0;z-index:2100;background:rgba(28,27,24,0.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px">
@@ -1414,7 +1415,7 @@ async function geocodeAddr(a0) {
   } catch (e) { return { res: undefined, waitMs: 1500 }; }
 }
 const saveGeo = geo => { try { const keep = {}; Object.keys(geo).forEach(k => { if (geo[k] && geo[k] !== 'x') keep[k] = geo[k]; }); localStorage.setItem('scanchk.geo', JSON.stringify(keep)); } catch (e) {} };
-const APP_VERSION = '2.9.4', APP_BUILD = '2026-11-25';
+const APP_VERSION = '2.10.0', APP_BUILD = '2026-12-01';
 // Company Firebase project.
 const FIREBASE_PROJECT = {
   apiKey: 'AIzaSyA84AwmdLtLvetEsK1VQ9529KyOFiRBpAk',
@@ -1543,7 +1544,7 @@ class Component extends DCLogic {
     try { if (this.popping || this.lastPg == null) history.replaceState(null, '', location.pathname + location.search + '#' + pg); else history.pushState(null, '', location.pathname + location.search + '#' + pg); } catch (e) {}
     this.popping = false; this.lastPg = pg;
   }
-  componentDidUpdate() { this.pageSync(); this.syncMap(); this.syncTeamMap(); this.renderGsi(); this.syncWake(); }
+  componentDidUpdate() { this.pageSync(); try { const bg = this.state.settings ? '#f4f3ef' : this.state.mode === 'deliver' ? '#e5f2e7' : '#e4edf8'; if (document.body.style.background !== bg) { document.body.style.background = bg; document.documentElement.style.background = bg; } } catch (e) {} this.syncMap(); this.syncTeamMap(); this.renderGsi(); this.syncWake(); }
   componentWillUnmount() { if (this.onPop) window.removeEventListener('popstate', this.onPop); clearInterval(this.teamT); clearInterval(this.syncT); clearInterval(this.outT2); if (this.onNavClick) document.removeEventListener('click', this.onNavClick, true); if (this.onVis) document.removeEventListener('visibilitychange', this.onVis); if (this.wake) this.wake.release().catch(() => {}); if (this.watchId != null && navigator.geolocation) navigator.geolocation.clearWatch(this.watchId); this.stopCam(); if (this.map) { this.map.remove(); this.map = null; } }
 
   days() {
@@ -2925,6 +2926,7 @@ class Component extends DCLogic {
     }));
     const base = {
       tabs, isScan: !auth && !st.settings && st.tab === 'scan', isInv: !auth && !st.settings && st.tab === 'invoices', isSearch: !auth && !st.settings && st.tab === 'search', isRoute: !auth && !st.settings && st.tab === 'route', isRange: !auth && !st.settings && st.tab === 'range', isTeam: !auth && !st.settings && isAdmin && st.tab === 'team', isSales: !auth && !st.settings && isAdmin && st.tab === 'sales',
+      appBg: auth || st.settings ? '#f4f3ef' : st.mode === 'deliver' ? '#e5f2e7' : '#e4edf8',
       showDays: !auth && !st.settings && ['scan', 'invoices', 'route', 'range'].indexOf(st.tab) > -1, setBtnBg: st.settings ? C.ink : '#fff', setBtnFg: st.settings ? '#fff' : C.ink, setBtnBorder: st.settings ? C.ink : '#d6d2c8',
       authNeeded: auth && !(st.fbMode && st.fbNoAdmin), fbSetup: !!(auth && st.fbMode && st.fbNoAdmin), loginBusy: st.loginBusy,
       versionText: 'Scan-Check v' + APP_VERSION + ' · ' + APP_BUILD + (st.fbMode ? ' · Firebase' : st.demo ? ' · demo' : ' · Google Sheets'),
