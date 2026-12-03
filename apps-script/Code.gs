@@ -162,6 +162,19 @@ function writeLog_(ss, rows, u, skipDupes) {
   return { ok: true, written: vals.length };
 }
 
+// Admin: remove a UPC from the UPCS tab (every row with that number).
+function deleteUpc_(ss, b) {
+  const sh = findSheet_(ss, SHEETS.upcs);
+  if (!sh) return { ok: false, error: 'UPCS tab not found' };
+  const v = sh.getDataRange().getValues(), h = v[0].map(x => String(x).trim()), cU = h.findIndex(x => /upc/i.test(x));
+  if (cU < 0) return { ok: false, error: 'UPCS tab has no UPC column' };
+  const n = s => String(s).replace(/\D/g, '').replace(/^0+/, ''), target = n(b.upc);
+  if (!target) return { ok: false, error: 'No UPC given' };
+  let gone = 0;
+  for (let i = v.length - 1; i >= 1; i--) if (n(v[i][cU]) === target) { sh.deleteRow(i + 1); gone++; }
+  return { ok: true, deleted: gone };
+}
+
 function upsertUpc_(ss, b) {
   const sh = findSheet_(ss, SHEETS.upcs);
   if (!sh) return { ok: false, error: 'UPCS tab not found' };
@@ -412,13 +425,14 @@ function handle_(p) {
       // a change made in the app while it runs on Firebase, copied here; signed with the Firebase sign-in
       u = fbUser_(p.fbToken);
       if (!u) return { ok: false, error: 'Firebase sign-in not accepted (token). Sign out and in again in the app.' };
-      if (['log', 'logBackfill', 'note', 'service', 'comeback', 'upsertUpc', 'assign', 'stops', 'pickup', 'proof'].indexOf(p.action) < 0) return { ok: false, error: 'Not allowed for Firebase copies.' };
+      if (['log', 'logBackfill', 'note', 'service', 'comeback', 'upsertUpc', 'deleteUpc', 'assign', 'stops', 'pickup', 'proof'].indexOf(p.action) < 0) return { ok: false, error: 'Not allowed for Firebase copies.' };
     } else if (on) {
       u = user_(ss, p);
       if (!u) return { ok: false, auth: true, error: 'Please sign in again.' };
     }
     const admin = !u || u.role === 'admin';
     if (p.action === 'upsertUpc') return upsertUpc_(ss, p);
+    if (p.action === 'deleteUpc') return admin ? deleteUpc_(ss, p) : { ok: false, error: 'Only admins can delete UPCs.' };
     if (p.action === 'service') return service_(ss, p);
     if (p.action === 'proof') return proof_(ss, p, u);
     if (p.action === 'hasProof') return hasProof_(ss, p);

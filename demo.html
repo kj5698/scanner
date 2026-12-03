@@ -1206,7 +1206,20 @@ input{font:inherit}
             </div>
             <div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:4px 10px;font-size:13px">
               <div style="color:#6b675e">UPCs</div>
-              <div style="font-family:'IBM Plex Mono',monospace;word-break:break-all">{{ m.upcs }}</div>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:0">
+                <sc-for list="{{ m.upcRows }}" as="ur" hint-placeholder-count="1">
+                  <div style="display:flex;align-items:center;gap:6px;min-width:0">
+                    <div style="flex:1;min-width:0;font-family:'IBM Plex Mono',monospace;word-break:break-all">{{ ur.upc }}</div>
+                    <sc-if value="{{ ur.canEdit }}" hint-placeholder-val="{{ false }}">
+                      <button onClick="{{ ur.edit }}" style="height:28px;padding:0 9px;border:1px solid #d6d2c8;border-radius:6px;background:#fff;color:#1c1b18;font:500 12px 'IBM Plex Sans';cursor:pointer">Edit</button>
+                      <button onClick="{{ ur.del }}" style="height:28px;padding:0 9px;border:1px solid {{ ur.delBorder }};border-radius:6px;background:{{ ur.delBg }};color:{{ ur.delFg }};font:500 12px 'IBM Plex Sans';cursor:pointer">{{ ur.delLabel }}</button>
+                    </sc-if>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ m.noUpc }}" hint-placeholder-val="{{ false }}">
+                  <div style="color:#6b675e">None linked</div>
+                </sc-if>
+              </div>
               <div style="color:#6b675e">Invoices</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <sc-for list="{{ m.invoices }}" as="iv" hint-placeholder-count="1">
@@ -1431,7 +1444,7 @@ async function geocodeAddr(a0) {
   } catch (e) { return { res: undefined, waitMs: 1500 }; }
 }
 const saveGeo = geo => { try { const keep = {}; Object.keys(geo).forEach(k => { if (geo[k] && geo[k] !== 'x') keep[k] = geo[k]; }); localStorage.setItem('scanchk.geo', JSON.stringify(keep)); } catch (e) {} };
-const APP_VERSION = '2.10.0', APP_BUILD = '2026-12-01';
+const APP_VERSION = '2.11.0', APP_BUILD = '2026-12-03';
 // Company Firebase project.
 const FIREBASE_PROJECT = {
   apiKey: 'AIzaSyA84AwmdLtLvetEsK1VQ9529KyOFiRBpAk',
@@ -1452,7 +1465,7 @@ const fbPass = pin => 'scanchk-' + String(pin).trim();
 const todayYmd = () => { const t = new Date(), p2 = n => String(n).padStart(2, '0'); return t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()); };
 const loadScript = src => new Promise((ok, bad) => { if (document.querySelector('script[data-src="' + src + '"]')) return ok(); const sc = document.createElement('script'); sc.src = src; sc.async = false; sc.setAttribute('data-src', src); sc.onload = ok; sc.onerror = () => bad(new Error('Could not load ' + src.split('/').pop())); document.head.appendChild(sc); });
 // The company's Google Script link (Apps Script web app). Phones use it when nothing else is saved, and switch to it if their saved link stops working.
-const MIRROR_ACTIONS = ['log', 'note', 'service', 'comeback', 'upsertUpc', 'assign', 'stops', 'pickup'];
+const MIRROR_ACTIONS = ['log', 'note', 'service', 'comeback', 'upsertUpc', 'deleteUpc', 'assign', 'stops', 'pickup'];
 const SHEET_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbzLEkVULIHFBfBm953A9QCK2H5811ncVycRb6RfFS6Nn7s7Aq59xeSxgegxuApL-Ww/exec';
 const SHEET_URL_OLD = ['https://script.google.com/macros/s/AKfycbxITzdmXZxQqSZSvUYltLkmngYFcRjNPtx5vVA4pC_3cTLomdZNRTcwREo3lUusrlBo/exec'];
 const SHEET_URL0 = (() => { try { const u = localStorage.getItem('scanchk.url'); if (u) return u; const c = JSON.parse(localStorage.getItem('scanchk.impcfg') || 'null'), v = c && c.url; if (v && /^https:\/\/script\.google/.test(v)) { localStorage.setItem('scanchk.url', v); return v; } } catch (e) {} return SHEET_URL_DEFAULT; })();
@@ -2216,6 +2229,12 @@ class Component extends DCLogic {
       const b = fs.batch(); JSON.parse(p.rows || '[]').forEach(r => b.set(fs.collection('log').doc(), this.fbLogRow(r))); this.fbCommit(b, 'Scan'); return { ok: true };
     }
     if (a === 'loc') { fs.collection('locations').doc(fbId(me.name)).set({ Name: me.name, Lat: +p.lat, Lon: +p.lon, Updated: now }).catch(() => {}); return { ok: true }; }
+    if (a === 'deleteUpc') {
+      const digits = String(p.upc).replace(/\D/g, ''), ex = ((this.fbData || {}).upcs || []).filter(r => norm(r.UPC) === norm(digits));
+      if (!ex.length) return { ok: true };
+      await Promise.all(ex.map(r => fs.collection('upcs').doc(r.__id).delete()));
+      return { ok: true };
+    }
     if (a === 'upsertUpc') {
       const digits = String(p.upc).replace(/\D/g, ''); const ex = ((this.fbData || {}).upcs || []).find(r => norm(r.UPC) === norm(digits));
       fs.collection('upcs').doc(ex ? ex.__id : fbId(digits)).set({ UPC: digits, Model: p.model, ...(p.desc ? { Description: p.desc } : {}), ...(ex ? {} : { Date: now }) }, { merge: true }).catch(e => this.setState({ err: 'UPC not saved: ' + fbErr(e) }));
@@ -2694,11 +2713,21 @@ class Component extends DCLogic {
     else { this.tone(true); this.setFlash('ok', model + ' ✓', s.done + ' of ' + s.tot + ' items on ' + id); }
   }
 
-  openUpcForm(upc, model, fromScan) {
-    this.setState({ upcForm: { upc: upc || '', model: model || '', desc: '', fromScan: !!fromScan, saving: false, error: '' } });
+  openUpcForm(upc, model, fromScan, orig) {
+    this.setState({ upcForm: { upc: upc || '', model: model || '', desc: '', fromScan: !!fromScan, orig: orig || '', saving: false, error: '' } });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   setForm(p) { this.setState(s => ({ upcForm: { ...s.upcForm, ...p } })); }
+  async delUpcAsk(upc) {
+    if (this.state.delUpc !== upc) { this.setState({ delUpc: upc }); clearTimeout(this.delUpcT); this.delUpcT = setTimeout(() => this.setState({ delUpc: null }), 4000); return; }
+    this.setState({ delUpc: null });
+    if (!this.state.demo) {
+      try { const j = await this.call({ action: 'deleteUpc', upc: upc.replace(/\D/g, '') }); if (j && j.ok === false) return this.setFlash('bad', 'Could not delete', j.error || ''); }
+      catch (e) { return this.setFlash('bad', 'Could not delete', e.message); }
+    }
+    this.setState(s => { const d = s.data, k = norm(upc), ups = { ...d.upcs }; delete ups[k]; return { data: { ...d, upcs: ups, upcList: d.upcList.filter(u => norm(u.upc) !== k) } }; },
+      () => this.setFlash('ok', 'UPC deleted', upc));
+  }
   async saveUpcForm() {
     const f = this.state.upcForm; if (!f || f.saving) return;
     const upc = f.upc.replace(/\D/g, ''), model = M(f.model);
@@ -2709,11 +2738,15 @@ class Component extends DCLogic {
       try {
         const j = await this.call({ action: 'upsertUpc', upc, model, desc: f.desc.trim() });
         if (j && j.ok === false) return this.setForm({ saving: false, error: j.error || 'Could not save.' });
+        if (f.orig && norm(f.orig) !== norm(upc)) { // UPC number changed: remove the old one
+          const k = await this.call({ action: 'deleteUpc', upc: f.orig.replace(/\D/g, '') });
+          if (k && k.ok === false) return this.setForm({ saving: false, error: 'Saved the new UPC, but could not remove the old one: ' + (k.error || '') });
+        }
       } catch (e) { return this.setForm({ saving: false, error: 'Could not save to the sheet: ' + e.message }); }
     }
     this.setState(s => {
-      const d = s.data, key = norm(upc);
-      return { upcForm: null, data: { ...d, upcs: { ...d.upcs, [key]: model }, upcList: d.upcList.filter(u => norm(u.upc) !== key).concat({ upc, model }) } };
+      const d = s.data, key = norm(upc), ok = f.orig && norm(f.orig) !== key ? norm(f.orig) : null, ups = { ...d.upcs, [key]: model }; if (ok) delete ups[ok];
+      return { upcForm: null, data: { ...d, upcs: ups, upcList: d.upcList.filter(u => norm(u.upc) !== key && norm(u.upc) !== ok).concat({ upc, model }) } };
     }, () => {
       this.tone(true); this.setFlash('ok', 'UPC saved', upc + ' → ' + model);
       if (f.fromScan) setTimeout(() => { this.last = null; this.onCode(upc); }, 400);
@@ -3017,7 +3050,7 @@ class Component extends DCLogic {
       q: st.q, onQ: e => this.setState({ q: e.target.value }),
       invQ: st.invQ, onInvQ: e => this.setState({ invQ: e.target.value }),
       closeDetail: () => this.setState({ detail: null }),
-      upcForm: st.upcForm ? { ...st.upcForm, title: st.upcForm.fromScan ? 'Unknown UPC: link it to a model' : 'Add or change a UPC', saveLabel: st.upcForm.saving ? 'Saving…' : 'Save to UPCS' } : null,
+      upcForm: st.upcForm ? { ...st.upcForm, title: st.upcForm.fromScan ? 'Unknown UPC: link it to a model' : st.upcForm.orig ? 'Edit UPC ' + st.upcForm.orig : 'Add or change a UPC', saveLabel: st.upcForm.saving ? 'Saving…' : 'Save to UPCS' } : null,
       onFormUpc: e => this.setForm({ upc: e.target.value }),
       onFormModel: e => this.setForm({ model: e.target.value }),
       onFormDesc: e => this.setForm({ desc: e.target.value }),
@@ -3216,7 +3249,9 @@ class Component extends DCLogic {
       results = Array.from(models).slice(0, 30).map(m => {
         const invs = []; d.invoices.forEach(o => { if (o.items[m]) { const v = this.invView(o); invs.push({ label: o.id + ' · ' + v.statusLabel, pillBg: v.pillBg, pillFg: v.pillFg, open: () => openInv(o.id) }); } });
         const ups = d.upcList.filter(u => u.model === m).map(u => u.upc);
-        return { addUpc: () => this.openUpcForm('', m, false), model: m, upcs: ups.length ? ups.join(', ') : 'None linked', invoices: invs, noInv: !invs.length };
+        const upcRows = ups.map(u => { const ask = st.delUpc === u; return { upc: u, canEdit: isAdmin, edit: () => this.openUpcForm(u, m, false, u), del: () => this.delUpcAsk(u),
+          delLabel: ask ? 'Tap again to delete' : 'Delete', delBg: ask ? C.red : '#fff', delFg: ask ? '#fff' : C.red, delBorder: ask ? C.red : '#e8c9c4' }; });
+        return { addUpc: () => this.openUpcForm('', m, false), model: m, upcs: ups.length ? ups.join(', ') : 'None linked', upcRows, noUpc: !ups.length, invoices: invs, noInv: !invs.length };
       });
     }
 
