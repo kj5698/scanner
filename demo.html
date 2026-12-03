@@ -524,12 +524,12 @@ input{font:inherit}
             </sc-if>
             <sc-if value="{{ lockedInv.needsCbDone }}" hint-placeholder-val="{{ false }}">
               <div style="margin:12px 16px 0;padding:14px;border-radius:12px;border:2px solid oklch(0.58 0.13 70);display:flex;flex-direction:column;gap:12px">
-                <div style="font-weight:600;font-size:17px">Finish come-back</div>
+                <div style="font-weight:600;font-size:17px">{{ cbDone.title }}</div>
                 <div style="font-size:14px;line-height:1.45;color:#3a3832">{{ cbDone.what }}</div>
-                <div style="font-size:12px;color:#6b675e;line-height:1.4">No charge. No photo or signature needed.</div>
+                <div style="font-size:12px;color:#6b675e;line-height:1.4">{{ cbDone.note }}</div>
                 <sc-if value="{{ cbDone.asking }}" hint-placeholder-val="{{ false }}">
                   <div style="padding:12px;border-radius:10px;background:oklch(0.95 0.05 80);display:flex;flex-direction:column;gap:10px">
-                    <div style="font-size:15px;font-weight:600;line-height:1.4;color:oklch(0.36 0.1 70)">Is everything for this come-back done at the customer?</div>
+                    <div style="font-size:15px;font-weight:600;line-height:1.4;color:oklch(0.36 0.1 70)">{{ cbDone.question }}</div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                       <button onClick="{{ cbDone.yes }}" style="flex:1;min-width:140px;height:50px;border:none;border-radius:10px;background:oklch(0.52 0.13 150);color:#fff;font:600 15px 'IBM Plex Sans';cursor:pointer">Yes, it's done</button>
                       <button onClick="{{ cbDone.no }}" style="flex:1;min-width:120px;height:50px;border:1px solid #d6d2c8;border-radius:10px;background:#fff;color:#1c1b18;font:500 15px 'IBM Plex Sans';cursor:pointer">Not yet</button>
@@ -537,7 +537,7 @@ input{font:inherit}
                   </div>
                 </sc-if>
                 <sc-if value="{{ cbDone.idle }}" hint-placeholder-val="{{ true }}">
-                  <button onClick="{{ cbDone.ask }}" style="height:54px;border:none;border-radius:10px;background:oklch(0.58 0.13 70);color:#fff;font:600 16px 'IBM Plex Sans';cursor:pointer">Come-back finished</button>
+                  <button onClick="{{ cbDone.ask }}" style="height:54px;border:none;border-radius:10px;background:oklch(0.58 0.13 70);color:#fff;font:600 16px 'IBM Plex Sans';cursor:pointer">{{ cbDone.askLabel }}</button>
                 </sc-if>
               </div>
             </sc-if>
@@ -1444,7 +1444,7 @@ async function geocodeAddr(a0) {
   } catch (e) { return { res: undefined, waitMs: 1500 }; }
 }
 const saveGeo = geo => { try { const keep = {}; Object.keys(geo).forEach(k => { if (geo[k] && geo[k] !== 'x') keep[k] = geo[k]; }); localStorage.setItem('scanchk.geo', JSON.stringify(keep)); } catch (e) {} };
-const APP_VERSION = '2.11.0', APP_BUILD = '2026-12-03';
+const APP_VERSION = '2.11.1', APP_BUILD = '2026-12-03';
 // Company Firebase project.
 const FIREBASE_PROJECT = {
   apiKey: 'AIzaSyA84AwmdLtLvetEsK1VQ9529KyOFiRBpAk',
@@ -2834,10 +2834,10 @@ class Component extends DCLogic {
       navigator.wakeLock.request('screen').then(w => { this.wake = w; this.wakeBusy = false; w.addEventListener('release', () => { if (this.wake === w) this.wake = null; }); }).catch(() => { this.wakeBusy = false; });
     } else if (!want && this.wake) { const w = this.wake; this.wake = null; w.release().catch(() => {}); }
   }
-  finishCb(id) {
+  finishCb(id, msg) {
     if (this.state.locked !== id) return;
     this.sendLog([{ upc: '', model: '', invoice: id, result: 'DELIVERY_COMPLETE' }]);
-    this.setState({ cbAsk: null, proof: null }, () => { this.tone('done'); this.backToRoute(id, 'Come-back finished'); });
+    this.setState({ cbAsk: null, proof: null }, () => { this.tone('done'); this.backToRoute(id, msg || 'Come-back finished'); });
   }
   skipProof() {
     const L = this.state.locked, o = L && this.state.data.invoices.get(L); if (!o) return;
@@ -3036,9 +3036,17 @@ class Component extends DCLogic {
       useDemo: () => { localStorage.removeItem('scanchk.url'); this.setState({ url: '', urlDraft: '', demo: true, settings: false, scans: [], locked: null }, () => this.load()); },
       modes: [['load', 'Loading'], ['deliver', 'Delivery']].map(([k, l]) => { const on = st.mode === k; return { label: l, pick: () => this.setState({ mode: k, locked: null, scans: [], flash: null, qty: null }), bg: on ? '#fff' : 'transparent', fg: on ? C.ink : '#55524a', sh: on ? '0 1px 3px rgba(0,0,0,.12)' : 'none' }; }),
       sigRef: this.sigRef, sigDown: this.sigDown, sigMove: this.sigMove, sigUp: this.sigUp, clearSig: this.clearSig, onPhoto: this.onPhoto,
-      cbDone: (() => { const Lc = st.locked && d && d.invoices.get(st.locked); if (!Lc || !Lc.comeback) return { what: '', asking: false, idle: true, ask: () => {}, yes: () => {}, no: () => {} };
-        const what = [cbItemsTxt(Lc.items), Lc.services.map(x => x.sid).join(', ')].filter(Boolean).join(' · ') || 'Come-back ' + Lc.id, asking = st.cbAsk === Lc.id;
-        return { what: 'Come-back ' + Lc.id + ': ' + what, asking, idle: !asking, ask: () => this.setState({ cbAsk: Lc.id }), no: () => this.setState({ cbAsk: null }), yes: () => this.finishCb(Lc.id) }; })(),
+      cbDone: (() => { const Lc = st.locked && d && d.invoices.get(st.locked); const none = { what: '', title: '', note: '', question: '', askLabel: '', asking: false, idle: true, ask: () => {}, yes: () => {}, no: () => {} };
+        if (!Lc) return none;
+        const asking = st.cbAsk === Lc.id, base = { asking, idle: !asking, ask: () => this.setState({ cbAsk: Lc.id }), no: () => this.setState({ cbAsk: null }) };
+        if (!Lc.comeback) { // every piece on this invoice was moved to a come-back: nothing is delivered today
+          const S = this.status(Lc); if (!(S.tot > 0 && S.tdel === 0)) return none;
+          const out = Object.keys(Lc.cbOut || {}).map(m => m + (Lc.cbOut[m] > 1 ? ' ×' + Lc.cbOut[m] : '')).join(', ');
+          return { ...base, title: 'Nothing to deliver', what: 'All pieces on ' + Lc.id + ' are on a come-back' + (out ? ' (' + out + ')' : '') + '. They go out when the invoice is on a run sheet again.',
+            note: 'No photo or signature needed.', question: 'Close this stop for today without a delivery?', askLabel: 'Close stop (all on come-back)', yes: () => this.finishCb(Lc.id, 'Stop closed · all pieces on come-back') };
+        }
+        const what = [cbItemsTxt(Lc.items), Lc.services.map(x => x.sid).join(', ')].filter(Boolean).join(' · ') || 'Come-back ' + Lc.id;
+        return { ...base, title: 'Finish come-back', what: 'Come-back ' + Lc.id + ': ' + what, note: 'No charge. No photo or signature needed.', question: 'Is everything for this come-back done at the customer?', askLabel: 'Come-back finished', yes: () => this.finishCb(Lc.id) }; })(),
       onReceiver: e => this.setProof({ receiver: e.target.value }), completeDelivery: () => this.completeDelivery(), skipProof: () => this.skipProof(),
       camLabel: st.cam ? 'Stop camera' : 'Start camera', camOff: !st.cam, cam: !!st.cam, readerH: st.cam ? '130px' : '0px',
       toggleCam: () => st.cam ? this.stopCam() : this.startCam(),
@@ -3094,7 +3102,7 @@ class Component extends DCLogic {
     const Ls = L && this.status(L), dl = L && (d.deliveries || []).filter(x => x.invoice === L.id).pop();
     const lockedInv = L ? { ...this.invView(L), rows: this.rowsFor(L),
       needsConfirm: st.mode !== 'deliver' && Ls.st === 'Ready', verified: st.mode !== 'deliver' && verified && Ls.st !== 'Complete',
-      needsProof: !L.comeback && st.mode === 'deliver' && Ls.del >= Ls.tdel && Ls.st !== 'Complete', needsCbDone: !!L.comeback && st.mode === 'deliver' && Ls.del >= Ls.tdel && Ls.st !== 'Complete', isDeliver: st.mode === 'deliver', backRoute: () => { this.stopCam(); this.setState({ tab: 'route', routeSel: L.id }); try { window.scrollTo(0, 0); } catch (e) {} }, delivered: Ls.st === 'Complete',
+      needsProof: !L.comeback && !(Ls.tot > 0 && Ls.tdel === 0) && st.mode === 'deliver' && Ls.del >= Ls.tdel && Ls.st !== 'Complete', needsCbDone: (!!L.comeback || (Ls.tot > 0 && Ls.tdel === 0)) && st.mode === 'deliver' && Ls.del >= Ls.tdel && Ls.st !== 'Complete', isDeliver: st.mode === 'deliver', backRoute: () => { this.stopCam(); this.setState({ tab: 'route', routeSel: L.id }); try { window.scrollTo(0, 0); } catch (e) {} }, delivered: Ls.st === 'Complete',
       deliveredText: dl ? 'Delivered' + (dl.receiver ? ', received by ' + dl.receiver : '') + '. Photo and signature saved.' : 'Delivered without photo or signature.',
       photoLink: dl ? dl.photo : '', sigLink: dl ? dl.sig : '', hasPhotoLink: !!(dl && dl.photo), hasSigLink: !!(dl && dl.sig) } : null;
     const pf = L && st.proof && st.proof.inv === L.id ? st.proof : { photo: '', receiver: '', signed: false };
