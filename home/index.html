@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home Inventory</title>
+<meta name="theme-color" content="#1f5f3a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root { --ink:#1d2321; --mut:#66706b; --line:#d9ddd8; --card:#fff; --acc:#1f5f3a; --warn:#b5541b; --bad:#b3261e; --blue:#1f4f8a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; }
+  body { font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:#f4f3ef; transition:background .2s; }
+  body.m-add { background:#e5f2e7; } body.m-use { background:#fbeee0; } body.m-look { background:#e4edf8; }
+  .wrap { max-width:560px; margin:0 auto; padding:12px 12px calc(76px + env(safe-area-inset-bottom)); }
+  header { display:flex; align-items:center; gap:10px; margin:2px 0 10px; }
+  header h1 { font-size:19px; margin:0; flex:1; }
+  .pill { font-size:12px; padding:3px 8px; border-radius:99px; background:#fff; border:1px solid var(--line); color:var(--mut); white-space:nowrap; }
+  .pill.ok { color:var(--acc); } .pill.bad { color:var(--bad); border-color:#e8b9b5; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin:0 0 10px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .grow { flex:1; min-width:0; }
+  .mut { color:var(--mut); font-size:13px; }
+  .big { font-size:34px; font-weight:700; line-height:1; }
+  button, .btn { font:inherit; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:10px 12px; cursor:pointer; min-height:44px; }
+  button.pri { background:var(--acc); color:#fff; border-color:var(--acc); font-weight:600; }
+  button.danger { color:var(--bad); border-color:#e8b9b5; }
+  button.sq { width:52px; font-size:24px; font-weight:700; padding:0; }
+  button:disabled { opacity:.5; }
+  input, select, textarea { font:inherit; width:100%; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); min-height:44px; }
+  label { display:block; font-size:13px; color:var(--mut); margin:8px 0 3px; }
+  .modes { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:10px; }
+  .modes button { font-weight:600; }
+  .modes button.on.add { background:#2e7d4a; color:#fff; border-color:#2e7d4a; }
+  .modes button.on.use { background:var(--warn); color:#fff; border-color:var(--warn); }
+  .modes button.on.look { background:var(--blue); color:#fff; border-color:var(--blue); }
+  #camwrap { display:none; margin-bottom:10px; }
+  #reader { width:100%; border-radius:12px; overflow:hidden; background:#000; max-height:240px; }
+  #reader video { object-fit:cover; max-height:240px; }
+  .flash { padding:12px; border-radius:12px; margin-bottom:10px; font-weight:600; }
+  .flash.ok { background:#d4ecd9; color:#174a2b; } .flash.err { background:#f7d9d6; color:#7c1a14; } .flash.info { background:#dde8f6; color:#173a66; }
+  .item { display:flex; gap:10px; align-items:center; padding:10px 0; border-top:1px solid #eceeea; cursor:pointer; }
+  .item:first-child { border-top:0; }
+  .qty { min-width:46px; text-align:center; font-weight:700; font-size:18px; border-radius:8px; padding:4px 6px; background:#eef1ed; }
+  .qty.low { background:#fbe3d2; color:var(--warn); } .qty.zero { background:#f7d9d6; color:var(--bad); }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:8px; }
+  .chip { white-space:nowrap; font-size:14px; padding:6px 10px; min-height:34px; border-radius:99px; }
+  .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  h2 { font-size:15px; margin:14px 0 6px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  nav { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:560px; display:grid; grid-template-columns:repeat(5,1fr); background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:5; }
+  nav button { border:0; border-radius:0; border-top:3px solid transparent; font-size:12px; padding:6px 2px 8px; min-height:56px; display:flex; flex-direction:column; align-items:center; gap:2px; color:var(--mut); }
+  nav button b { font-size:20px; line-height:1; font-weight:400; }
+  nav button.on { color:var(--acc); border-top-color:var(--acc); font-weight:600; }
+  .badge { background:var(--warn); color:#fff; border-radius:99px; font-size:11px; padding:0 6px; margin-left:3px; }
+  #modal { position:fixed; inset:0; background:rgba(0,0,0,.35); display:none; z-index:10; overflow:auto; }
+  #modal .sheet { background:#fff; max-width:560px; margin:30px auto 90px; border-radius:14px; padding:14px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; }
+  .stats .card { margin:0; text-align:center; } .stats b { display:block; font-size:20px; }
+  .empty { text-align:center; color:var(--mut); padding:24px 8px; }
+  a { color:var(--blue); }
+  ol.steps li { margin-bottom:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1 id="title">Home Inventory</h1><span id="sync" class="pill">…</span></header>
+  <div id="pre"></div>
+  <div id="camwrap"><div id="reader"></div></div>
+  <div id="view"></div>
+</div>
+<nav id="nav"></nav>
+<div id="modal"><div class="sheet" id="sheet"></div></div>
+
+<script>
+'use strict';
+const VERSION = '1.0.0';
+const K = { items: 'hinv.items', rooms: 'hinv.rooms', out: 'hinv.outbox', cfg: 'hinv.cfg', ui: 'hinv.ui' };
+const DEFAULT_ROOMS = ['Kitchen', 'Pantry', 'Living Room', 'Bedroom', 'Bathroom', 'Garage', 'Basement', 'Laundry', 'Office', 'Closet', 'Attic'];
+const PAGES = [['scan', 'Scan', '▥'], ['items', 'Items', '☰'], ['rooms', 'Rooms', '⌂'], ['shop', 'Shopping', '🛒'], ['settings', 'Settings', '⚙']];
+
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = n => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const normUpc = s => String(s || '').replace(/\s+/g, '').trim();
+const $ = id => document.getElementById(id);
+
+const S = {
+  items: load(K.items, []),
+  rooms: load(K.rooms, DEFAULT_ROOMS.slice()),
+  out: load(K.out, []),
+  cfg: load(K.cfg, { url: '', pin: '', name: '' }),
+  ui: Object.assign({ page: 'scan', mode: 'add', step: 1, room: '', q: '', sort: 'name', lastRoom: '' }, load(K.ui, {})),
+  cam: false, flash: null, current: null, syncing: false, lastSync: 0, err: '', delArm: null
+};
+const persist = () => { save(K.items, S.items); save(K.rooms, S.rooms); save(K.out, S.out); save(K.cfg, S.cfg); save(K.ui, S.ui); };
+
+/* ---------- data ops (local first, queued for the sheet) ---------- */
+function queue(op) { op.opId = uid('o'); op.by = S.cfg.name || ''; S.out.push(op); persist(); syncSoon(); }
+function byId(id) { return S.items.find(i => i.id === id); }
+function upsertItem(it) {
+  it.updated = new Date().toISOString();
+  const i = S.items.findIndex(x => x.id === it.id);
+  if (i > -1) S.items[i] = it; else { it.added = it.updated; S.items.push(it); }
+  if (it.room && !S.rooms.some(r => r.toLowerCase() === it.room.toLowerCase())) addRoom(it.room);
+  queue({ op: 'upsert', item: Object.assign({}, it) });
+}
+function adjust(id, delta) {
+  const it = byId(id); if (!it || !delta) return;
+  const nq = Math.max(0, (Number(it.qty) || 0) + delta);
+  const real = nq - (Number(it.qty) || 0); if (!real) return;
+  it.qty = nq; it.updated = new Date().toISOString();
+  queue({ op: 'adjust', id, delta: real });
+}
+function delItem(id) { S.items = S.items.filter(i => i.id !== id); queue({ op: 'delete', id }); }
+function addRoom(name) { name = String(name || '').trim(); if (!name || S.rooms.some(r => r.toLowerCase() === name.toLowerCase())) return; S.rooms.push(name); queue({ op: 'room', name }); }
+function delRoom(name) { S.rooms = S.rooms.filter(r => r !== name); queue({ op: 'room', name, del: true }); }
+
+/* ---------- sheet sync ---------- */
+let syncT = null;
+function syncSoon() { clearTimeout(syncT); syncT = setTimeout(sync, 800); }
+async function api(body) {
+  const r = await fetch(S.cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch (e) { throw new Error(/<html/i.test(t) ? 'Link is not a public web app (Who has access: Anyone)' : 'Bad reply from sheet'); }
+  if (!j.ok) throw new Error(j.error || 'Sheet error');
+  return j;
+}
+function applyServer(j) {
+  const pending = S.out.slice();
+  S.items = j.items || [];
+  if (j.rooms && j.rooms.length) S.rooms = j.rooms.slice();
+  S.items.forEach(i => { if (i.room && !S.rooms.some(r => r.toLowerCase() === i.room.toLowerCase())) S.rooms.push(i.room); });
+  // re-apply anything still waiting so the screen matches what will be sent
+  pending.forEach(o => {
+    if (o.op === 'upsert') { const i = S.items.findIndex(x => x.id === o.item.id); if (i > -1) S.items[i] = Object.assign({}, o.item); else S.items.push(Object.assign({}, o.item)); }
+    else if (o.op === 'adjust') { const it = byId(o.id); if (it) it.qty = Math.max(0, (Number(it.qty) || 0) + o.delta); }
+    else if (o.op === 'delete') S.items = S.items.filter(i => i.id !== o.id);
+    else if (o.op === 'room') { if (o.del) S.rooms = S.rooms.filter(r => r !== o.name); else if (!S.rooms.includes(o.name)) S.rooms.push(o.name); }
+  });
+}
+async function sync() {
+  if (!S.cfg.url || S.syncing) { paintSync(); return; }
+  if (!navigator.onLine) { S.err = 'Offline'; paintSync(); return; }
+  S.syncing = true; paintSync();
+  try {
+    let j;
+    if (S.out.length) {
+      const batch = S.out.slice(0, 40);
+      j = await api({ action: 'ops', pin: S.cfg.pin, by: S.cfg.name, ops: batch });
+      const done = new Set(j.done || []);
+      S.out = S.out.filter(o => !done.has(o.opId));
+    } else j = await api({ action: 'list', pin: S.cfg.pin });
+    applyServer(j);
+    S.err = ''; S.lastSync = Date.now(); persist();
+    if (S.out.length) setTimeout(sync, 300);
+  } catch (e) { S.err = e.message || String(e); }
+  S.syncing = false; paintSync();
+  const ae = document.activeElement, typing = ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName);
+  if ($('modal').style.display !== 'block' && !typing) render(); else renderNav();
+}
+function paintSync() {
+  const el = $('sync');
+  if (!S.cfg.url) { el.className = 'pill'; el.textContent = 'This phone only'; return; }
+  if (S.syncing) { el.className = 'pill'; el.textContent = 'Syncing…'; return; }
+  if (S.err) { el.className = 'pill bad'; el.textContent = (S.out.length ? S.out.length + ' waiting · ' : '') + (S.err === 'Offline' ? 'Offline' : 'Sheet error'); return; }
+  el.className = 'pill ok'; el.textContent = S.out.length ? S.out.length + ' waiting' : '✓ Sheet';
+}
+
+/* ---------- camera ---------- */
+let qr = null, lastCode = '', lastAt = 0;
+async function startCam() {
+  if (!window.Html5Qrcode) { flash('err', 'Scanner not loaded — check your connection'); return; }
+  try {
+    $('camwrap').style.display = 'block';
+    const F = window.Html5QrcodeSupportedFormats;
+    qr = new Html5Qrcode('reader', { formatsToSupport: [F.UPC_A, F.UPC_E, F.EAN_13, F.EAN_8, F.CODE_128, F.CODE_39, F.QR_CODE], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    await qr.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.86, 340)), height: Math.floor(Math.min(h * 0.45, 110)) }) }, onCode, () => {});
+    S.cam = true;
+  } catch (e) { S.cam = false; $('camwrap').style.display = 'none'; flash('err', 'Camera: ' + (e.message || e)); }
+  renderPre();
+}
+async function stopCam() {
+  if (qr) { try { await qr.stop(); } catch (e) {} try { qr.clear(); } catch (e) {} qr = null; }
+  S.cam = false; $('camwrap').style.display = 'none'; renderPre();
+}
+function beep(ok) {
+  try { if (navigator.vibrate) navigator.vibrate(ok ? 50 : [200, 80, 200]); const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(); o.frequency.value = ok ? 1200 : 300; o.connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? .08 : .25)); setTimeout(() => a.close(), 400); } catch (e) {}
+}
+function onCode(text) {
+  const code = normUpc(text); const now = Date.now();
+  if (!code || (code === lastCode && now - lastAt < 2500)) return;
+  lastCode = code; lastAt = now;
+  handleCode(code);
+}
+
+/* ---------- scan logic ---------- */
+function matches(code) {
+  const c = normUpc(code); if (!c) return [];
+  const alt = c.length === 12 ? '0' + c : (c.length === 13 && c[0] === '0' ? c.slice(1) : null);
+  return S.items.filter(i => { const u = normUpc(i.upc); return u === c || u === alt || i.id === c; });
+}
+function handleCode(code) {
+  const m = matches(code);
+  if (!m.length) { beep(false); S.current = null; flash('info', 'New barcode ' + code + ' — add it'); openForm({ upc: code }, true); return; }
+  if (m.length > 1) { beep(true); pickItem(m, code); return; }
+  actOn(m[0]);
+}
+function actOn(it) {
+  S.current = it.id;
+  const step = Number(S.ui.step) || 1;
+  if (S.ui.mode === 'add') { adjust(it.id, step); beep(true); flash('ok', '+' + step + ' ' + it.name + ' → ' + it.qty + (it.unit ? ' ' + it.unit : '')); }
+  else if (S.ui.mode === 'use') {
+    if ((Number(it.qty) || 0) <= 0) { beep(false); flash('err', it.name + ' is already at 0'); }
+    else { adjust(it.id, -step); beep(true); flash(it.min && it.qty <= it.min ? 'err' : 'ok', '−' + step + ' ' + it.name + ' → ' + it.qty + (it.min && it.qty <= it.min ? ' · LOW, added to shopping list' : '')); }
+  } else { beep(true); flash('info', it.name + ' · ' + (it.room || 'No room') + (it.spot ? ' · ' + it.spot : '')); }
+  render();
+}
+function pickItem(list, code) {
+  openSheet(`<h3 style="margin:0 0 6px">Which one?</h3><div class="mut">Barcode ${esc(code)} is on ${list.length} items</div>
+    <div class="card" style="margin-top:10px">${list.map(i => itemRow(i, 'pick')).join('')}</div>
+    <button onclick="closeSheet()" style="width:100%">Cancel</button>`);
+}
+function flash(kind, msg) { S.flash = { kind, msg }; renderPre(); }
+
+async function lookupName(code) {
+  try {
+    const r = await fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,brands,categories_tags');
+    const j = await r.json();
+    if (j && j.product && j.product.product_name) return { name: [j.product.brands && j.product.brands.split(',')[0], j.product.product_name].filter(Boolean).join(' '), cat: 'Food' };
+  } catch (e) {}
+  return null;
+}
+
+/* ---------- item form ---------- */
+function openForm(it, isNew) {
+  it = Object.assign({ id: '', upc: '', name: '', room: S.ui.lastRoom || S.ui.room || '', spot: '', cat: '', qty: 1, min: 0, unit: '', value: '', notes: '' }, it || {});
+  const cats = [...new Set(S.items.map(i => i.cat).filter(Boolean).concat(['Food', 'Cleaning', 'Tools', 'Electronics', 'Furniture', 'Appliances', 'Clothing', 'Toiletries', 'Paper Goods', 'Decor']))].sort();
+  openSheet(`<h3 style="margin:0 0 4px">${isNew ? 'New item' : 'Edit item'}</h3>
+    <div class="mut" id="lk">${it.upc && isNew ? 'Looking up barcode…' : ''}</div>
+    <label>Name *</label><input id="f_name" value="${esc(it.name)}" placeholder="e.g. Paper towels" autocomplete="off">
+    <div class="grid2">
+      <div><label>Room</label><select id="f_room">${['<option value="">—</option>'].concat(S.rooms.map(r => `<option ${r === it.room ? 'selected' : ''}>${esc(r)}</option>`)).join('')}<option value="__new">+ New room…</option></select></div>
+      <div><label>Spot (shelf, bin…)</label><input id="f_spot" value="${esc(it.spot)}" placeholder="Top shelf"></div>
+    </div>
+    <div class="grid2">
+      <div><label>Quantity</label><input id="f_qty" type="number" inputmode="decimal" min="0" value="${esc(it.qty)}"></div>
+      <div><label>Low-stock alert at</label><input id="f_min" type="number" inputmode="decimal" min="0" value="${esc(it.min || '')}" placeholder="0 = off"></div>
+    </div>
+    <div class="grid2">
+      <div><label>Unit</label><input id="f_unit" value="${esc(it.unit)}" placeholder="rolls, cans…"></div>
+      <div><label>Value each ($)</label><input id="f_value" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(it.value || '')}"></div>
+    </div>
+    <label>Category</label><input id="f_cat" list="catlist" value="${esc(it.cat)}"><datalist id="catlist">${cats.map(c => `<option>${esc(c)}</option>`).join('')}</datalist>
+    <label>Barcode</label><input id="f_upc" value="${esc(it.upc)}" inputmode="numeric" placeholder="Optional">
+    <label>Notes</label><textarea id="f_notes" rows="2">${esc(it.notes)}</textarea>
+    <div id="f_err" class="mut" style="color:var(--bad)"></div>
+    <div class="row" style="margin-top:12px"><button class="grow" onclick="closeSheet()">Cancel</button><button class="pri grow" id="f_save">Save</button></div>`);
+  $('f_room').onchange = e => { if (e.target.value === '__new') { const n = prompt('New room name'); if (n && n.trim()) { addRoom(n.trim()); const o = document.createElement('option'); o.textContent = n.trim(); o.selected = true; e.target.insertBefore(o, e.target.lastElementChild); } else e.target.value = ''; } };
+  $('f_save').onclick = () => {
+    const name = $('f_name').value.trim();
+    if (!name) { $('f_err').textContent = 'Give it a name'; $('f_name').focus(); return; }
+    const room = $('f_room').value === '__new' ? '' : $('f_room').value;
+    const rec = { id: it.id || uid('I'), upc: normUpc($('f_upc').value), name, room, spot: $('f_spot').value.trim(), cat: $('f_cat').value.trim(),
+      qty: Math.max(0, Number($('f_qty').value) || 0), min: Math.max(0, Number($('f_min').value) || 0), unit: $('f_unit').value.trim(),
+      value: Math.max(0, Number($('f_value').value) || 0), notes: $('f_notes').value.trim(), added: it.added };
+    upsertItem(rec); S.ui.lastRoom = room; S.current = rec.id; persist();
+    closeSheet(); flash('ok', (isNew ? 'Added ' : 'Saved ') + name); render();
+  };
+  if (isNew && it.upc && !it.name) lookupName(it.upc).then(r => { const lk = $('lk'); if (!lk) return; if (r && !$('f_name').value) { $('f_name').value = r.name; if (!$('f_cat').value) $('f_cat').value = r.cat; lk.textContent = 'Name found online — check it'; } else lk.textContent = 'Barcode ' + it.upc + ' not found online — type a name'; });
+  else setTimeout(() => { const n = $('f_name'); if (n && !n.value) n.focus(); }, 50);
+}
+function openSheet(html) { $('sheet').innerHTML = html; $('modal').style.display = 'block'; }
+function closeSheet() { $('modal').style.display = 'none'; $('sheet').innerHTML = ''; }
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSheet(); });
+
+function openItem(id) {
+  const it = byId(id); if (!it) return;
+  const armed = S.delArm === id;
+  openSheet(`<div class="row"><div class="grow"><h3 style="margin:0">${esc(it.name)}</h3><div class="mut">${esc(it.room || 'No room')}${it.spot ? ' · ' + esc(it.spot) : ''}${it.cat ? ' · ' + esc(it.cat) : ''}</div></div></div>
+    <div class="row" style="margin:14px 0"><button class="sq" onclick="adjust('${it.id}',-1);openItem('${it.id}')">−</button><div class="grow" style="text-align:center"><div class="big">${esc(it.qty)}</div><div class="mut">${esc(it.unit || 'on hand')}${it.min ? ' · alert at ' + esc(it.min) : ''}</div></div><button class="sq" onclick="adjust('${it.id}',1);openItem('${it.id}')">+</button></div>
+    ${it.value ? `<div class="mut">Value ${money(it.value)} each · ${money(it.value * it.qty)} total</div>` : ''}
+    ${it.upc ? `<div class="mut">Barcode ${esc(it.upc)}</div>` : '<div class="mut">No barcode</div>'}
+    ${it.notes ? `<div style="margin-top:6px">${esc(it.notes)}</div>` : ''}
+    <div class="mut" style="margin-top:6px">Updated ${esc(fmtTime(it.updated))}</div>
+    <div class="row" style="margin-top:12px"><button class="grow" onclick="openForm(byId('${it.id}'),false)">Edit</button><button class="danger grow" onclick="askDel('${it.id}')">${armed ? 'Tap again to delete' : 'Delete'}</button></div>
+    <button style="width:100%;margin-top:8px" onclick="S.delArm=null;closeSheet();render()">Close</button>`);
+}
+function askDel(id) { if (S.delArm === id) { const n = (byId(id) || {}).name; delItem(id); S.delArm = null; closeSheet(); flash('ok', 'Deleted ' + n); render(); } else { S.delArm = id; openItem(id); setTimeout(() => { if (S.delArm === id) S.delArm = null; }, 4000); } }
+function fmtTime(s) { if (!s) return '—'; const d = new Date(s); return isNaN(d) ? s : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+
+/* ---------- rendering ---------- */
+function qtyClass(i) { return (Number(i.qty) || 0) <= 0 ? 'qty zero' : (i.min && i.qty <= i.min ? 'qty low' : 'qty'); }
+function itemRow(i, act) {
+  const click = act === 'pick' ? `closeSheet();actOn(byId('${i.id}'))` : `openItem('${i.id}')`;
+  return `<div class="item" onclick="${click}"><div class="${qtyClass(i)}">${esc(i.qty)}</div><div class="grow"><div><b>${esc(i.name)}</b></div><div class="mut">${esc(i.room || 'No room')}${i.spot ? ' · ' + esc(i.spot) : ''}${i.unit ? ' · ' + esc(i.unit) : ''}</div></div><span class="mut">›</span></div>`;
+}
+function lowItems() { return S.items.filter(i => i.min > 0 && (Number(i.qty) || 0) <= i.min); }
+function go(p) { if (p !== 'scan' && S.cam) stopCam(); S.ui.page = p; persist(); if (location.hash.slice(1) !== p) history.pushState(null, '', '#' + p); render(); window.scrollTo(0, 0); }
+window.addEventListener('popstate', () => { const h = location.hash.slice(1) || 'scan'; if (PAGES.some(p => p[0] === h)) { if (h !== 'scan' && S.cam) stopCam(); S.ui.page = h; render(); } });
+
+function renderNav() {
+  const low = lowItems().length;
+  $('nav').innerHTML = PAGES.map(([k, l, ic]) => `<button class="${S.ui.page === k ? 'on' : ''}" onclick="go('${k}')"><b>${ic}</b><span>${l}${k === 'shop' && low ? `<span class="badge">${low}</span>` : ''}</span></button>`).join('');
+}
+function renderPre() {
+  document.body.className = S.ui.page === 'scan' ? 'm-' + S.ui.mode : '';
+  if (S.ui.page !== 'scan') { $('pre').innerHTML = ''; $('camwrap').style.display = 'none'; return; }
+  $('camwrap').style.display = S.cam ? 'block' : 'none';
+  const m = S.ui.mode;
+  $('pre').innerHTML = `<div class="modes">
+      <button class="add ${m === 'add' ? 'on' : ''}" onclick="setMode('add')">＋ Add in</button>
+      <button class="use ${m === 'use' ? 'on' : ''}" onclick="setMode('use')">− Use up</button>
+      <button class="look ${m === 'look' ? 'on' : ''}" onclick="setMode('look')">🔍 Look up</button></div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="pri grow" onclick="${S.cam ? 'stopCam()' : 'startCam()'}">${S.cam ? 'Stop camera' : '📷 Scan barcode'}</button>
+      ${m !== 'look' ? `<select style="width:96px" onchange="S.ui.step=Number(this.value);persist()">${[1, 2, 3, 4, 5, 6, 10, 12, 24].map(n => `<option value="${n}" ${Number(S.ui.step) === n ? 'selected' : ''}>${m === 'add' ? '+' : '−'}${n}</option>`).join('')}</select>` : ''}
+    </div>
+    ${S.flash ? `<div class="flash ${S.flash.kind}">${esc(S.flash.msg)}</div>` : ''}`;
+}
+function setMode(m) { S.ui.mode = m; persist(); renderPre(); }
+
+function render() {
+  renderNav(); renderPre(); paintSync();
+  const p = S.ui.page;
+  $('title').textContent = { scan: 'Home Inventory', items: 'Items', rooms: 'Rooms', shop: 'Shopping list', settings: 'Settings' }[p];
+  if (p === 'scan') renderScan(); else if (p === 'items') renderItems(); else if (p === 'rooms') renderRooms(); else if (p === 'shop') renderShop(); else renderSettings();
+}
+
+function renderScan() {
+  const cur = S.current && byId(S.current);
+  const recent = S.items.slice().sort((a, b) => String(b.updated).localeCompare(String(a.updated))).slice(0, 6);
+  $('view').innerHTML = `
+    <div class="card"><label style="margin-top:0">Type a barcode or search</label>
+      <div class="row"><input id="manual" inputmode="search" placeholder="Barcode or name" autocomplete="off"><button onclick="manualGo()">Go</button></div>
+      <div id="mres"></div></div>
+    ${cur ? `<div class="card"><div class="row"><div class="grow"><b>${esc(cur.name)}</b><div class="mut">${esc(cur.room || 'No room')}${cur.spot ? ' · ' + esc(cur.spot) : ''}</div></div>
+      <button class="sq" onclick="adjust('${cur.id}',-1);render()">−</button><div class="${qtyClass(cur)}" style="font-size:22px">${esc(cur.qty)}</div><button class="sq" onclick="adjust('${cur.id}',1);render()">+</button></div>
+      <div class="row" style="margin-top:8px"><button class="grow" onclick="openItem('${cur.id}')">Details</button><button class="grow" onclick="openForm(byId('${cur.id}'),false)">Edit</button></div></div>` : ''}
+    <button style="width:100%;margin-bottom:10px" onclick="openForm({},true)">＋ Add item without a barcode</button>
+    ${recent.length ? `<h2>Recently changed</h2><div class="card">${recent.map(i => itemRow(i)).join('')}</div>` : `<div class="empty">No items yet. Scan a barcode or add one by hand.</div>`}`;
+  const inp = $('manual');
+  inp.onkeydown = e => { if (e.key === 'Enter') manualGo(); };
+  inp.oninput = () => { const q = inp.value.trim().toLowerCase(); $('mres').innerHTML = q.length < 2 || /^\d{6,}$/.test(q) ? '' : `<div style="margin-top:6px">${S.items.filter(i => (i.name + ' ' + i.cat + ' ' + i.room).toLowerCase().includes(q)).slice(0, 8).map(i => itemRow(i)).join('') || '<div class="mut">No match</div>'}</div>`; };
+}
+function manualGo() { const v = $('manual').value.trim(); if (!v) return; if (/^[0-9A-Za-z-]{6,}$/.test(v) && !/\s/.test(v) && (matches(v).length || /^\d+$/.test(v))) handleCode(normUpc(v)); else $('manual').oninput(); }
+
+function filtered() {
+  const q = S.ui.q.trim().toLowerCase();
+  let l = S.items.filter(i => (!S.ui.room || i.room === S.ui.room) && (!q || (i.name + ' ' + i.cat + ' ' + i.spot + ' ' + i.notes + ' ' + i.upc + ' ' + i.room).toLowerCase().includes(q)));
+  const s = S.ui.sort;
+  l.sort((a, b) => s === 'qty' ? (a.qty - b.qty) : s === 'value' ? (b.value * b.qty - a.value * a.qty) : s === 'new' ? String(b.updated).localeCompare(String(a.updated)) : a.name.localeCompare(b.name));
+  return l;
+}
+function renderItems() {
+  const total = S.items.reduce((s, i) => s + (Number(i.value) || 0) * (Number(i.qty) || 0), 0);
+  const pieces = S.items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+  $('view').innerHTML = `
+    <div class="stats"><div class="card"><b>${S.items.length}</b><span class="mut">items</span></div><div class="card"><b>${pieces.toLocaleString()}</b><span class="mut">pieces</span></div><div class="card"><b>${money(total)}</b><span class="mut">value</span></div></div>
+    <input id="q" placeholder="Search items" value="${esc(S.ui.q)}" inputmode="search" style="margin-bottom:8px">
+    <div class="chips"><button class="chip ${!S.ui.room ? 'on' : ''}" onclick="S.ui.room='';persist();render()">All rooms</button>${S.rooms.map(r => `<button class="chip ${S.ui.room === r ? 'on' : ''}" onclick="S.ui.room=${esc(JSON.stringify(r))};persist();render()">${esc(r)}</button>`).join('')}</div>
+    <div class="row" style="margin-bottom:8px"><span class="mut grow">Sort</span><select style="width:auto" onchange="S.ui.sort=this.value;persist();paintList()">${[['name', 'Name'], ['qty', 'Lowest qty'], ['value', 'Highest value'], ['new', 'Recently changed']].map(([v, l]) => `<option value="${v}" ${S.ui.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <button onclick="openForm({room:S.ui.room},true)">＋ Add</button></div>
+    <div id="list"></div>`;
+  $('q').oninput = e => { S.ui.q = e.target.value; persist(); paintList(); };
+  paintList();
+}
+function paintList() {
+  const l = filtered();
+  if (!l.length) { $('list').innerHTML = `<div class="empty">${S.items.length ? 'Nothing matches.' : 'No items yet.'}</div>`; return; }
+  if (S.ui.room || S.ui.sort !== 'name') { $('list').innerHTML = `<div class="card">${l.map(i => itemRow(i)).join('')}</div>`; return; }
+  const groups = {}; l.forEach(i => (groups[i.room || 'No room'] = groups[i.room || 'No room'] || []).push(i));
+  $('list').innerHTML = Object.keys(groups).sort().map(g => `<h2>${esc(g)} · ${groups[g].length}</h2><div class="card">${groups[g].map(i => itemRow(i)).join('')}</div>`).join('');
+}
+
+function renderRooms() {
+  const stat = r => { const l = S.items.filter(i => i.room === r); return { n: l.length, v: l.reduce((s, i) => s + (Number(i.value) || 0) * (Number(i.qty) || 0), 0), low: l.filter(i => i.min > 0 && i.qty <= i.min).length }; };
+  const noRoom = S.items.filter(i => !i.room).length;
+  $('view').innerHTML = `
+    <div class="row" style="margin-bottom:10px"><input id="newroom" placeholder="New room name"><button class="pri" onclick="const v=$('newroom').value.trim(); if(v){addRoom(v);render();}">Add</button></div>
+    <div class="card">${S.rooms.map(r => { const s = stat(r); return `<div class="item" onclick="S.ui.room=${esc(JSON.stringify(r))};go('items')"><div class="qty">${s.n}</div><div class="grow"><b>${esc(r)}</b><div class="mut">${s.v ? money(s.v) : 'no value set'}${s.low ? ` · <span style="color:var(--warn)">${s.low} low</span>` : ''}</div></div>${s.n ? '<span class="mut">›</span>' : `<button class="danger" style="min-height:34px;padding:4px 10px" onclick="event.stopPropagation();delRoom(${esc(JSON.stringify(r))});render()">Remove</button>`}</div>`; }).join('')}
+    ${noRoom ? `<div class="item" onclick="S.ui.room='';S.ui.q='';go('items')"><div class="qty">${noRoom}</div><div class="grow"><b>No room</b><div class="mut">Items not placed yet</div></div></div>` : ''}</div>
+    <div class="mut">Tap a room to see what's in it. Empty rooms can be removed.</div>`;
+}
+
+function renderShop() {
+  const l = lowItems().sort((a, b) => a.room.localeCompare(b.room) || a.name.localeCompare(b.name));
+  $('view').innerHTML = l.length ? `
+    <div class="mut" style="margin-bottom:8px">Items at or below their low-stock alert. Scan them in Add mode when you get home, or tap +.</div>
+    <div class="card">${l.map(i => `<div class="item"><div class="${qtyClass(i)}">${esc(i.qty)}</div><div class="grow" onclick="openItem('${i.id}')"><b>${esc(i.name)}</b><div class="mut">${esc(i.room || 'No room')} · alert at ${esc(i.min)}${i.unit ? ' ' + esc(i.unit) : ''}</div></div><button class="sq" onclick="adjust('${i.id}',1);render()">+</button></div>`).join('')}</div>
+    <button class="pri" style="width:100%" onclick="shareList()">Share / copy list</button>`
+    : `<div class="empty">Nothing is low.<br><br>Set a <b>Low-stock alert</b> on an item (Edit) and it shows up here when you use it down.</div>`;
+}
+async function shareList() {
+  const text = 'Shopping list\n' + lowItems().map(i => '☐ ' + i.name + (i.unit ? ' (' + i.unit + ')' : '')).join('\n');
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { return; }
+  try { await navigator.clipboard.writeText(text); flash('ok', 'List copied'); go('scan'); } catch (e) { alert(text); }
+}
+
+function renderSettings() {
+  const c = S.cfg;
+  $('view').innerHTML = `
+    <div class="card"><b>Google Sheet (joseses)</b>
+      <label>Sheet link (Apps Script /exec)</label><input id="s_url" value="${esc(c.url)}" placeholder="https://script.google.com/macros/s/…/exec">
+      <div class="grid2"><div><label>PIN</label><input id="s_pin" type="password" inputmode="numeric" value="${esc(c.pin)}"></div><div><label>Your name</label><input id="s_name" value="${esc(c.name)}" placeholder="Kelvin"></div></div>
+      <div class="row" style="margin-top:10px"><button class="pri grow" onclick="saveCfg()">Save & sync</button><button class="grow" onclick="sync()">Sync now</button></div>
+      <div class="mut" style="margin-top:8px">${!c.url ? 'Not linked — everything is kept on this phone only.' : S.err ? '⚠ ' + esc(S.err) : 'Last sync ' + (S.lastSync ? fmtTime(new Date(S.lastSync).toISOString()) : 'not yet')}${S.out.length ? ' · ' + S.out.length + ' changes waiting (retried every minute)' : ''}</div></div>
+    <details class="card"><summary><b>How to link the sheet</b></summary><ol class="steps">
+      <li>Open the <a href="https://docs.google.com/spreadsheets/d/11ZfDO_TqB-cIFwgZzRaDDtQWsviq1QcmU0EPj6U_Lfg/edit" target="_blank" rel="noopener">joseses sheet</a> → <b>Extensions → Apps Script</b>.</li>
+      <li>Paste the <a href="https://github.com/kj5698/scanner/blob/main/home/apps-script/Code.gs" target="_blank" rel="noopener">Home Inventory Code.gs</a> over everything → <b>Save</b>.</li>
+      <li>Run <b>authorize</b> once and allow access.</li>
+      <li><b>Deploy → New deployment → Web app</b>, Execute as <b>Me</b>, Who has access <b>Anyone</b> → Deploy.</li>
+      <li>Copy the <b>/exec</b> link here. PIN is in the sheet's <b>Settings</b> tab (B2).</li></ol></details>
+    <div class="card"><b>Data</b><div class="row" style="margin-top:8px"><button class="grow" onclick="exportCsv()">Export CSV</button><button class="grow" onclick="importCsvPick()">Import CSV</button></div>
+      <input type="file" id="csvfile" accept=".csv,text/csv" style="display:none"></div>
+    <div class="mut" style="text-align:center">Home Inventory v${VERSION}</div>`;
+  $('csvfile').onchange = importCsv;
+}
+function saveCfg() { S.cfg = { url: $('s_url').value.trim(), pin: $('s_pin').value.trim(), name: $('s_name').value.trim() }; S.err = ''; persist(); render(); sync(); }
+
+const CSV_COLS = ['ID', 'UPC', 'Name', 'Room', 'Spot', 'Category', 'Qty', 'Min', 'Unit', 'Value', 'Notes', 'Updated'];
+function exportCsv() {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [CSV_COLS.join(',')].concat(S.items.map(i => [i.id, i.upc, i.name, i.room, i.spot, i.cat, i.qty, i.min, i.unit, i.value, i.notes, i.updated].map(q).join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.download = 'home-inventory.csv'; a.click();
+}
+function importCsvPick() { $('csvfile').click(); }
+function parseCsv(t) { const out = []; let row = [], f = '', q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); out.push(row); row = []; f = ''; } else f += c; } if (f || row.length) { row.push(f); out.push(row); } return out; }
+function importCsv(e) {
+  const file = e.target.files[0]; if (!file) return;
+  file.text().then(t => {
+    const rows = parseCsv(t).filter(r => r.some(Boolean)); if (rows.length < 2) return;
+    const h = rows[0].map(s => s.trim().toLowerCase()); const ix = n => h.indexOf(n);
+    let n = 0;
+    rows.slice(1).forEach(r => { const g = k => { const i = ix(k); return i > -1 ? (r[i] || '').trim() : ''; }; const name = g('name'); if (!name) return;
+      upsertItem({ id: g('id') || uid('I'), upc: normUpc(g('upc') || g('barcode')), name, room: g('room'), spot: g('spot'), cat: g('category'), qty: Number(g('qty')) || 0, min: Number(g('min')) || 0, unit: g('unit'), value: Number(g('value')) || 0, notes: g('notes') }); n++; });
+    flash('ok', 'Imported ' + n + ' items'); go('items');
+  });
+}
+
+/* ---------- start ---------- */
+(function start() {
+  const h = location.hash.slice(1); if (PAGES.some(p => p[0] === h)) S.ui.page = h; else history.replaceState(null, '', '#' + S.ui.page);
+  render(); sync();
+  setInterval(sync, 60000);
+  window.addEventListener('online', sync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); else if (S.cam) stopCam(); });
+})();
+</script>
+</body>
+</html>

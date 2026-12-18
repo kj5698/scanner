@@ -61,3 +61,10 @@ Notes:
 - `training-barcodes.html` has printable barcodes for every practice model, so trainees can practice with the real camera (the app also has tap-to-scan buttons).
 
 After changing `index.html`, rebuild the training copy with `node tools/build-demo.js`.
+
+## Home Inventory (`/home`)
+
+A separate barcode inventory app for the house: https://kj5698.github.io/scanner/home/
+
+- Scan in **Add in** / **Use up** / **Look up** modes, items by room and spot, low-stock shopping list, CSV import/export.
+- Works offline on the phone; links to the **joseses** Google Sheet through `home/apps-script/Code.gs` (deploy as a web app, PIN in the sheet's Settings tab).
