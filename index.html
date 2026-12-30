@@ -1311,6 +1311,16 @@ function visitSplit(inv) {
     o.visitFrom = o.ymd;
   });
 }
+// Every piece (and every service) of an invoice is on come-backs: nothing is left to deliver on this visit,
+// so the stop is taken off the delivery route. The come-back goes on a route when a later run sheet brings it back.
+function allOnCb(o) {
+  if (!o || o.comeback || !o.cbs || !o.cbs.length) return false;
+  const out = o.cbOut || {}, ms = Object.keys(o.items || {});
+  if (ms.some(m => (o.items[m] || 0) > (out[m] || 0))) return false;
+  const moved = {}; o.cbs.forEach(c => String(c.services || '').split(/[,;]+/).forEach(x => { x = x.trim().toLowerCase(); if (x) moved[x] = 1; }));
+  if ((o.services || []).some(x => x.sid && !moved[String(x.sid).trim().toLowerCase()])) return false;
+  return ms.length > 0 || (o.services || []).length > 0;
+}
 function cbSchedule(inv) {
   inv.forEach(o => {
     if (!o.comeback || !o.made) return;
@@ -1428,7 +1438,7 @@ async function geocodeAddr(a0) {
   } catch (e) { return { res: undefined, waitMs: 1500 }; }
 }
 const saveGeo = geo => { try { const keep = {}; Object.keys(geo).forEach(k => { if (geo[k] && geo[k] !== 'x') keep[k] = geo[k]; }); localStorage.setItem('scanchk.geo', JSON.stringify(keep)); } catch (e) {} };
-const APP_VERSION = '2.11.1', APP_BUILD = '2026-12-03';
+const APP_VERSION = '2.11.2', APP_BUILD = '2026-12-30';
 // Company Firebase project.
 const FIREBASE_PROJECT = {
   apiKey: 'AIzaSyA84AwmdLtLvetEsK1VQ9529KyOFiRBpAk',
@@ -1574,7 +1584,7 @@ class Component extends DCLogic {
     const d = this.state.data; if (!d) return [];
     const keepDone = withDone || this.state.showDone;
     const rd = this.state.routeDrv && this.state.me && this.state.me.role === 'admin' ? this.state.routeDrv.trim().toLowerCase() : '';
-    const invs = Array.from(d.invoices.values()).filter(o => this.inDay(o) && o.address && (keepDone || this.status(o).st !== 'Complete') && (!rd || (rd === '__un' ? !String(o.driver || '').trim() : String(o.driver || '').trim().toLowerCase() === rd)))
+    const invs = Array.from(d.invoices.values()).filter(o => this.inDay(o) && o.address && !allOnCb(o) && (keepDone || this.status(o).st !== 'Complete') && (!rd || (rd === '__un' ? !String(o.driver || '').trim() : String(o.driver || '').trim().toLowerCase() === rd)))
       .sort((a, b) => (a.ymd || '').localeCompare(b.ymd || '') || ((a.stop !== '' ? +a.stop : 999) - (b.stop !== '' ? +b.stop : 999)) || a.id.localeCompare(b.id))
       .map((o, i) => ({ o, v: this.invView(o), num: o.stop || String(i + 1) }));
     const pus = this.pickupStops(rd).filter(s => keepDone || s.v.st !== 'Complete');
@@ -2408,7 +2418,12 @@ class Component extends DCLogic {
       const inv = new Map(); s.data.invoices.forEach((v, k) => inv.set(k, { ...v, items: { ...v.items }, cbOut: { ...(v.cbOut || {}) }, cbs: (v.cbs || []).slice(), services: v.services.slice() }));
       id = addComeback(inv, { ...row, id });
       return { cbForm: null, data: { ...s.data, invoices: inv } };
-    }, () => { this.tone('done'); this.setFlash('done', 'Come-back ' + id + ' created', 'Waiting for the next run sheet · no charge ($0)' + (this.state.demo ? ' · demo only' : '')); });
+    }, () => {
+      this.tone('done');
+      const par = this.state.data.invoices.get(row.parent), off = allOnCb(par);
+      if (off && this.state.locked === row.parent) return this.backToRoute(row.parent, 'Come-back ' + id + ' waits for the next run sheet', '↩ ' + row.parent + ' taken off the route');
+      this.setFlash('done', 'Come-back ' + id + ' created', 'Waiting for the next run sheet · no charge ($0)' + (off ? ' · all pieces on come-back, stop taken off the route' : '') + (this.state.demo ? ' · demo only' : ''));
+    });
   }
   pinsGeo(d, geo) {
     const out = { ...geo }; let ch = false;
@@ -2801,12 +2816,12 @@ class Component extends DCLogic {
     img.onerror = () => this.setProof({ error: 'Could not read that photo. Try again.' });
     img.src = url; e.target.value = '';
   };
-  backToRoute(id, sub) {
+  backToRoute(id, sub, title) {
     this.stopCam();
     const next = this.routeList()[0];
     clearTimeout(this.rmT);
     this.setState({ tab: 'route', mode: 'deliver', locked: null, scans: [], qty: null, flash: null, routeSel: next ? next.o.id : null,
-      routeMsg: { title: '✓ Delivered ' + id, sub: sub + (next ? ' · Next: stop ' + next.num + ', ' + next.v.customer : ' · All stops delivered') } });
+      routeMsg: { title: title || '✓ Delivered ' + id, sub: sub + (next ? ' · Next: stop ' + next.num + ', ' + next.v.customer : ' · All stops delivered') } });
     this.rmT = setTimeout(() => this.setState({ routeMsg: null }), 8000);
     if (this.state.startMode !== 'warehouse') this.refreshLoc();
     try { window.scrollTo(0, 0); } catch (e) {}
