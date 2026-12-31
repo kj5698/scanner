@@ -1392,10 +1392,26 @@ function navUrl(app, n) {
     const p = ll ? c : n.ll ? n.ll.lat.toFixed(6) + ',' + n.ll.lon.toFixed(6) : '';
     return p ? 'geo:' + p + '?q=' + p + '(' + encodeURIComponent((n.label || d).replace(/[()]/g, ' ').slice(0, 60)) + ')' : 'geo:0,0?q=' + e;
   }
-  return n.gUrl;
+  return googleAppUrl(n);
+}
+// Open the Google Maps app itself (not Google Maps in a browser tab), already in driving directions.
+function googleAppUrl(n) {
+  const d = (n.ll ? n.ll.lat.toFixed(6) + ',' + n.ll.lon.toFixed(6) : n.dest).trim();
+  let web = n.gUrl;
+  if (!n.multi && d) web = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination=' + encodeURIComponent(d);
+  if (IS_ANDROID) {
+    if (!n.multi && d) return 'google.navigation:q=' + encodeURIComponent(d) + '&mode=d';
+    if (window.Capacitor) return web; // Android hands google.com/maps links to the Maps app
+    return 'intent://' + web.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+  }
+  if (IS_IOS && !n.multi && d) return 'comgooglemaps://?daddr=' + encodeURIComponent(d) + '&directionsmode=driving';
+  return web;
 }
 function openNav(url) {
-  if (window.Capacitor || /^geo:/i.test(url)) { location.href = url; return; }
+  if (window.Capacitor || /^(geo|google\.navigation|intent|comgooglemaps):/i.test(url)) {
+    if (/^comgooglemaps:/i.test(url)) { const t = setTimeout(() => { location.href = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(decodeURIComponent((url.match(/daddr=([^&]*)/) || [])[1] || '')); }, 1500); document.addEventListener('visibilitychange', () => clearTimeout(t), { once: true }); }
+    location.href = url; return;
+  }
   const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url;
 }
 const MUTANT_URL = 'https://unpkg.com/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js';
@@ -1454,7 +1470,7 @@ async function geocodeAddr(a0) {
   } catch (e) { return { res: undefined, waitMs: 1500 }; }
 }
 const saveGeo = geo => { try { const keep = {}; Object.keys(geo).forEach(k => { if (geo[k] && geo[k] !== 'x') keep[k] = geo[k]; }); localStorage.setItem('scanchk.geo', JSON.stringify(keep)); } catch (e) {} };
-const APP_VERSION = '2.11.2', APP_BUILD = '2026-12-30';
+const APP_VERSION = '2.11.3', APP_BUILD = '2026-12-31';
 // Company Firebase project.
 const FIREBASE_PROJECT = {
   apiKey: 'AIzaSyA84AwmdLtLvetEsK1VQ9529KyOFiRBpAk',
@@ -1520,7 +1536,7 @@ class Component extends DCLogic {
     range: localStorage.getItem('scanchk.range') || '',
     fbMode: false, fbNoAdmin: false, fbReady: false, fbProject: (fbCfg() || {}).projectId || '', fbCfgDraft: '', fbNew: { name: '', pin: '', role: 'driver' }, fbMsg: '', imp: { url: '', name: '', pin: '', busy: false, msg: '' }, myPin: '', proofView: null, setupName: '', setupPin: '',
     syncOn: lsGet('scanchk.sync', '') === '1', syncMsg: '', syncAt: 0,
-    navApp: lsGet('scanchk.navApp', ''), navPick: null, navRemember: false, battPct: lsGet('scanchk.batt', ''), battKwh: lsGet('scanchk.kwh', '68'), eff: lsGet('scanchk.eff', '2.6'), load: lsGet('scanchk.load', 'normal'), wx: null,
+    navApp: (() => { if (!lsGet('scanchk.navMig2', '')) { lsSet('scanchk.navApp', 'google'); lsSet('scanchk.navMig2', '1'); } return lsGet('scanchk.navApp', 'google'); })(), navPick: null, navRemember: false, battPct: lsGet('scanchk.batt', ''), battKwh: lsGet('scanchk.kwh', '68'), eff: lsGet('scanchk.eff', '2.6'), load: lsGet('scanchk.load', 'normal'), wx: null,
     geo: (() => { try { const g = JSON.parse(localStorage.getItem('scanchk.geo') || '{}'), now = Date.now(); Object.keys(g).forEach(k => { if (!g[k] || g[k] === 'x' || (g[k].src === 'g' && now - (g[k].t || 0) > 29 * 864e5)) delete g[k]; }); return g; } catch (e) { return {}; } })(),
     gkey: lsGet('scanchk.gkey', ''), gkeyDraft: lsGet('scanchk.gkey', ''), gm: false, gmErr: ''
   };
