@@ -635,6 +635,7 @@ input{font:inherit}
             <sc-if value="{{ detailInv.isCb }}" hint-placeholder-val="{{ false }}">
               <div style="padding:10px 16px;background:oklch(0.93 0.06 80);color:oklch(0.42 0.1 70);font-size:13px;line-height:1.45;border-bottom:1px solid #eeebe4"><b>↩ Come-back for invoice {{ detailInv.cbParent }}</b> · No charge ($0){{ detailInv.cbWhy }}</div>
             </sc-if>
+            <sc-if value="{{ detailInv.prevText }}" hint-placeholder-val="{{ false }}"><div style="padding:10px 12px;border-radius:10px;background:#f1efe9;border:1px solid #e2dfd7;font-size:13px;color:#55524a;line-height:1.4">{{ detailInv.prevText }}</div></sc-if>
             <sc-if value="{{ detailInv.hasCbs }}" hint-placeholder-val="{{ false }}">
               <div style="padding:10px 16px;border-bottom:1px solid #eeebe4;display:flex;flex-direction:column;gap:6px">
                 <div style="font-size:11px;font-family:'IBM Plex Mono',monospace;color:#6b675e;text-transform:uppercase;letter-spacing:0.06em">Come-backs</div>
@@ -1303,13 +1304,15 @@ const invBase = id => String(id || '').trim().replace(/-\d{1,3}$/, '');
 // older or undated rows were delivered before. Only this visit's pieces are loaded and scanned, and only scans
 // from this visit count.
 function visitSplit(inv) {
+  // A returning invoice (back on a newer run sheet) shows only this visit's work: pieces and services dated
+  // before the invoice's current date were done on an earlier visit and are kept aside (prevItems / prevServices).
   inv.forEach(o => {
     if (o.comeback || !o.ymd) return;
-    const rows = o.itemRows || [], isNew = d => d && d >= o.ymd;
-    const newR = rows.filter(r => isNew(r.day)), oldR = rows.filter(r => !isNew(r.day));
-    const newSvc = o.services.some(x => isNew(x.day)), oldSvc = o.services.some(x => !isNew(x.day));
-    if (!(newR.length && (oldR.length || oldSvc)) && !(!newR.length && newSvc && oldSvc)) return;
-    o.prevItems = o.items; o.items = {}; newR.forEach(r => { o.items[r.m] = (o.items[r.m] || 0) + r.q; });
+    const rows = o.itemRows || [], isOld = d => !!d && d < o.ymd;
+    const oldR = rows.filter(r => isOld(r.day)), oldS = o.services.filter(x => isOld(x.day));
+    if (!oldR.length && !oldS.length) return;
+    o.prevItems = o.items; o.items = {}; rows.filter(r => !isOld(r.day)).forEach(r => { o.items[r.m] = (o.items[r.m] || 0) + r.q; });
+    o.prevServices = oldS; o.services = o.services.filter(x => !isOld(x.day));
     o.visitFrom = o.ymd;
   });
 }
@@ -1464,7 +1467,7 @@ async function geocodeAddr(a0) {
   } catch (e) { return { res: undefined, waitMs: 1500 }; }
 }
 const saveGeo = geo => { try { const keep = {}; Object.keys(geo).forEach(k => { if (geo[k] && geo[k] !== 'x') keep[k] = geo[k]; }); localStorage.setItem('scanchk.geo', JSON.stringify(keep)); } catch (e) {} };
-const APP_VERSION = '2.11.4', APP_BUILD = '2026-12-31';
+const APP_VERSION = '2.11.5', APP_BUILD = '2026-12-31';
 // Company Firebase project.
 const FIREBASE_PROJECT = {
   apiKey: 'AIzaSyA84AwmdLtLvetEsK1VQ9529KyOFiRBpAk',
@@ -2974,6 +2977,7 @@ class Component extends DCLogic {
       progress: s.tot ? dn + '/' + tt : '', st: s.st, done: dn, tot: tt,
       pct: (tt ? Math.round(dn / tt * 100) : s.tot ? 100 : 0) + '%',
       isCb: !!o.comeback, cbParent: o.parent || '', cbWhy: o.comeback ? (o.reason ? ' · ' + o.reason : '') + (o.note ? ' · ' + o.note : '') : '',
+      prevText: o.visitFrom ? (() => { const days = {}; (o.itemRows || []).filter(r => r.day && r.day < o.ymd).forEach(r => (days[r.day] = days[r.day] || []).push(r.m + (r.q > 1 ? ' x' + r.q : ''))); (o.prevServices || []).forEach(x => (days[x.day] = days[x.day] || []).push(x.sid)); const ks = Object.keys(days).sort(); return ks.length ? 'Done on an earlier visit (not part of this stop): ' + ks.map(k => ymdToUs(k) + ' — ' + days[k].join(', ')).join(' · ') : ''; })() : '',
       hasCbs: !!(o.cbs && o.cbs.length), cbs: (o.cbs || []).map(c => ({ id: c.id, text: [c.waiting ? 'waiting for run sheet' : ymdToUs(c.ymd) || c.date, c.items, c.services, c.reason].filter(Boolean).join(' · '), open: () => this.setState({ tab: 'invoices', detail: c.id, locked: this.state.tab === 'scan' ? null : this.state.locked }) })),
       canCb: !o.comeback && (Object.keys(o.items).length > 0 || o.services.length > 0), newCb: () => this.openCb(o.id),
       counterText: s.tot === 0 ? 'No merchandise to scan' : dm ? (full ? (s.st === 'Complete' ? 'Delivered' : tt < s.tot ? 'Rest is on a come-back: add photo and signature' : 'All delivered: add photo and signature') : left === 1 ? '1 item left to deliver' : left + ' items left to deliver') : full ? (s.st === 'Ready' ? 'Ready: tap Confirm loaded' : 'Loaded') : left === 1 ? '1 item left: last one' : left + ' items left',
