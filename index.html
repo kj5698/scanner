@@ -722,6 +722,7 @@ input{font:inherit}
             </label>
             <div style="background:#fff;border:1px solid #e2dfd7;border-radius:12px;overflow:hidden">
               <sc-for list="{{ invList }}" as="i" hint-placeholder-count="5">
+                <sc-if value="{{ i.dayHead }}" hint-placeholder-val="{{ false }}"><div style="padding:8px 14px;background:#f1efe9;border-bottom:1px solid #e2dfd7;font:600 12px 'IBM Plex Sans';color:#55524a;letter-spacing:.02em">{{ i.dayHead }}</div></sc-if>
                 <button onClick="{{ i.open }}" style="width:100%;text-align:left;display:flex;align-items:center;gap:12px;padding:12px 14px;border:none;border-bottom:1px solid #eeebe4;background:#fff;cursor:pointer;color:#1c1b18;font-family:'IBM Plex Sans'">
                   <div style="flex:1;min-width:0">
                     <div style="display:flex;align-items:center;gap:8px;min-width:0">
@@ -890,6 +891,7 @@ input{font:inherit}
 
         <div style="background:#fff;border:1px solid #e2dfd7;border-radius:12px;overflow:hidden">
           <sc-for list="{{ routeStops }}" as="rs" hint-placeholder-count="4">
+            <sc-if value="{{ rs.dayHead }}" hint-placeholder-val="{{ false }}"><div style="padding:8px 14px;background:#f1efe9;border-bottom:1px solid #e2dfd7;font:600 12px 'IBM Plex Sans';color:#55524a;letter-spacing:.02em">{{ rs.dayHead }}</div></sc-if>
             <button onClick="{{ rs.pick }}" style="width:100%;text-align:left;display:flex;align-items:center;gap:12px;padding:12px 14px;border:none;border-bottom:1px solid #eeebe4;background:{{ rs.bg }};cursor:pointer;color:#1c1b18;font-family:'IBM Plex Sans'">
               <div style="flex:none;width:34px;height:34px;border-radius:50%;background:{{ rs.dot }};color:#fff;display:flex;align-items:center;justify-content:center;font:600 13px 'IBM Plex Mono'">{{ rs.num }}</div>
               <div style="flex:1;min-width:0">
@@ -1313,6 +1315,14 @@ function visitSplit(inv) {
 }
 // Every piece (and every service) of an invoice is on come-backs: nothing is left to deliver on this visit,
 // so the stop is taken off the delivery route. The come-back goes on a route when a later run sheet brings it back.
+function dayHeadOf(ymd) {
+  if (!ymd) return 'No date';
+  const t = new Date(), k = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const p = ymd.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2]);
+  const lab = d.toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', year: d.getFullYear() !== t.getFullYear() ? 'numeric' : undefined });
+  const rel = ymd === k(t) ? 'Today · ' : ymd === k(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) ? 'Tomorrow · ' : ymd === k(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1)) ? 'Yesterday · ' : '';
+  return rel + lab;
+}
 function allOnCb(o) {
   if (!o || o.comeback || !o.cbs || !o.cbs.length) return false;
   const out = o.cbOut || {}, ms = Object.keys(o.items || {});
@@ -1454,7 +1464,7 @@ async function geocodeAddr(a0) {
   } catch (e) { return { res: undefined, waitMs: 1500 }; }
 }
 const saveGeo = geo => { try { const keep = {}; Object.keys(geo).forEach(k => { if (geo[k] && geo[k] !== 'x') keep[k] = geo[k]; }); localStorage.setItem('scanchk.geo', JSON.stringify(keep)); } catch (e) {} };
-const APP_VERSION = '2.11.3', APP_BUILD = '2026-12-31';
+const APP_VERSION = '2.11.4', APP_BUILD = '2026-12-31';
 // Company Firebase project.
 const FIREBASE_PROJECT = {
   apiKey: 'AIzaSyA84AwmdLtLvetEsK1VQ9529KyOFiRBpAk',
@@ -3152,12 +3162,17 @@ class Component extends DCLogic {
     const invList = all.filter(i => (st.invFilter === 'All' || i.st === st.invFilter) && (!iq || (i.id + ' ' + i.customer).toLowerCase().includes(iq) || (/^\d{3}-\d{7}-\d{1,3}$/.test(iq) && i.id.startsWith(iq.replace(/-\d{1,3}$/, '')))))
       .sort((a, b) => {
         const byStop = (a.stop && b.stop ? +a.stop - +b.stop : a.stop ? -1 : b.stop ? 1 : 0), byId = b.id.localeCompare(a.id, undefined, { numeric: true });
-        if (invSortVal === 'old') return a.ymd.localeCompare(b.ymd) || byStop || -byId;
-        if (invSortVal === 'new') return b.ymd.localeCompare(a.ymd) || byStop || byId;
-        if (invSortVal === 'status') return stRank(a.st) - stRank(b.st) || b.ymd.localeCompare(a.ymd) || byStop || byId;
+        // each delivery date stays together: older deliveries are never mixed in with newer ones
+        const up = invSortVal === 'old' || (invSortVal !== 'new' && scope === 'day');
+        const byDay = up ? a.ymd.localeCompare(b.ymd) : b.ymd.localeCompare(a.ymd);
+        if (byDay) return byDay;
+        if (invSortVal === 'old') return byStop || -byId;
+        if (invSortVal === 'new') return byStop || byId;
+        if (invSortVal === 'status') return stRank(a.st) - stRank(b.st) || byStop || byId;
         if (invSortVal === 'customer') return a.customer.localeCompare(b.customer) || byId;
-        return byStop || b.ymd.localeCompare(a.ymd) || byId;
+        return byStop || byId;
       });
+    invList.forEach((i, x) => { i.dayHead = x === 0 || invList[x - 1].ymd !== i.ymd ? dayHeadOf(i.ymd) : ''; });
     const cnt = k => Array.from(d.invoices.values()).filter(o => this.inDay(o) && this.status(o).st === k).length;
     const dayName = { today: 'today', tomorrow: 'tomorrow', both: 'today or tomorrow' }[st.day];
     const RE = this.routeEnds();
@@ -3171,6 +3186,7 @@ class Component extends DCLogic {
         dot: sel ? 'oklch(0.5 0.14 255)' : s.v.st === 'Complete' ? C.green : s.o.pickup ? C.pu : s.v.st === 'Ready' ? 'oklch(0.5 0.14 255)' : s.v.st === 'Partial' ? C.amber : C.ink,
         bg: sel ? 'oklch(0.95 0.03 255)' : '#fff', pick: () => this.setState({ routeSel: s.o.id }) };
     });
+    if (st.day === 'both') routeStops.forEach((r, x) => { const y = rl[x].o.ymd || ''; r.dayHead = x === 0 || (rl[x - 1].o.ymd || '') !== y ? dayHeadOf(y) : ''; });
     const ri = st.routeInfo, chs = st.chargers;
     const locIds = rl.filter(s => geo[s.o.address] && geo[s.o.address] !== 'x').map(s => s.o.id);
     if (ri && ri.legs) routeStops.forEach((r, i) => {
